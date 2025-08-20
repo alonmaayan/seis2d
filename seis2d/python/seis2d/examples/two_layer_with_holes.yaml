@@ -1,0 +1,27 @@
+grid:
+  nx: 600
+  ny: 300
+  dx: 5.0
+  dy: 5.0
+materials:
+  vp: 3000.0
+  vs: 1732.0
+  rho: 2500.0
+holes:
+  - { shape: circle, cx: 1200.0, cy: 500.0, r: 60.0 }
+  - { shape: rect, x0: 800.0, x1: 950.0, y0: 300.0, y1: 360.0 }
+time:
+  dt: auto
+  nt: 5000
+source:
+  type: ricker
+  f0: 12.0
+  x: 1000.0
+  y: 200.0
+boundaries:
+  top: free
+  sides_bottom: sponge
+outputs:
+  snapshots: { every: 10, fields: [vx, vy], limit: 400 }
+  seismograms:
+    line: { y: 200.0, x0: 0.0, x1: 3000.0, n: 150 }
