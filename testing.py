@@ -6,22 +6,25 @@ from pathlib import Path
 # Staggered-grid (Virieux-style), top free surface, internal "air holes",
 # simple sponge on left/right/bottom. Saves a small GIF of vx snapshots.
 # Grid & material
+
 NX, NY = 200, 140 # centers
-DX, DY = 5.0, 5.0 # meters
+DX, DY = 1.0, 1.0 # meters
 VP, VS, RHO = 3000.0, 1732.0, 2500.0
+
 # Timing & output
 F0 = 12.0 # Ricker Hz
-NT = 400 # time steps
+NT = 1500 # time steps
 SNAP_EVERY = 8 # collect every N steps
 SPONGE_THICK = 20 # cells
 SPONGE_MAX = 3.0 # 1/s
 SOURCE_X, SOURCE_Y = 500.0, 250.0 # meters
-OUT_GIF = "/mnt/data/seis2d_airholes.gif"
-OUT_PY = "/mnt/data/seis2d_prototype.py"
+OUT_GIF = "seis2d_airholes.gif"
+
 # CFL dt
 VPmax = VP
 cfl = 0.55
 DT = cfl / np.sqrt((VPmax/DX)**2 + (VPmax/DY)**2)
+
 # Coordinates at centers
 x = (np.arange(NX)+0.5)*DX
 y = (np.arange(NY)+0.5)*DY
@@ -29,13 +32,13 @@ rho = np.full((NY, NX), RHO, dtype=np.float32)
 mu = (RHO*VS**2)*np.ones_like(rho)
 lam = (RHO*VP**2 - 2.0*RHO*VS**2)*np.ones_like(rho)
 lam2mu = lam + 2.0*mu
+
 # Solid mask with two "air holes"
 solid = np.ones((NY, NX), dtype=bool)
 Xc, Yc = np.meshgrid(x, y, indexing="xy")
-# circle
-solid &= ((Xc-800.0)**2 + (Yc-400.0)**2 > 70.0**2)
 # rectangle
-solid &= ~((Xc>=950.0)&(Xc<=1050.0)&(Yc>=300.0)&(Yc<=360.0))
+solid &= ~((Xc>=100.0)&(Xc<=250.0)&(Yc>=100.0)&(Yc<=110.0))
+
 # Staggered arrays
 vx = np.zeros((NY, NX-1), dtype=np.float32)
 vy = np.zeros((NY-1, NX), dtype=np.float32)
@@ -85,7 +88,15 @@ jy = int(np.clip(SOURCE_Y/DY - 0.5, 0, NY-2))
 ix = int(np.clip(SOURCE_X/DX - 0.5, 0, NX-2))
 # Prepare GIF writer
 fig, ax = plt.subplots()
-im = ax.imshow(vx, origin="lower", extent=[0, NX*DX, 0, NY*DY], aspect="auto")
+vsize = 1e-95
+im = ax.imshow(
+    vx,
+    origin="lower",
+    extent=[0, NX*DX, 0, NY*DY],
+    aspect="auto",
+    cmap="seismic",
+    vmin=-vsize, vmax=vsize
+    )
 ax.set_title("vx"); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]")
 writer = PillowWriter(fps=18)
 writer.setup(fig, OUT_GIF, dpi=80)
@@ -94,11 +105,11 @@ for it in range(NT):
     # --- velocities ---
     dsxx_dx = (sxx[:, 1:] - sxx[:, :-1]) / DX
     sxy_pad_y = np.pad(sxy, ((1,1),(0,0)), mode="edge")
-    dsxy_dy = (sxy_pad_y[1:-1, :] - sxy_pad_y[:-2, :]) / DY
+    dsxy_dy = (sxy_pad_y[1:, :] - sxy_pad_y[:-1, :]) / DY
     vx += DT * (dsxx_dx + dsxy_dy) / rho_vx
     dsyy_dy = (syy[1:, :] - syy[:-1, :]) / DY
     sxy_pad_x = np.pad(sxy, ((0,0),(1,1)), mode="edge")
-    dsxy_dx = (sxy_pad_x[:, 1:-1] - sxy_pad_x[:, :-2]) / DX
+    dsxy_dx = (sxy_pad_x[:, 1:] - sxy_pad_x[:, :-1]) / DX
     vy += DT * (dsxy_dx + dsyy_dy) / rho_vy
     # source (vertical body force on vy node)
     vy[jy, ix] += 1e-6 * ricker(t, F0)
@@ -128,10 +139,4 @@ for it in range(NT):
         writer.grab_frame()
 writer.finish()
 plt.close(fig)
-# Save this prototype to a .py file for reuse (write the minimal essentials)
-Path(OUT_PY).write_text("""
-# Minimal extract from the notebook — see the conversation for full context.
-# Run this as a script to produce /mnt/data/seis2d_airholes.gif if paths exist.
-# (You can adapt paths on your machine.)
-""")
 print("Done. DT:", DT, " GIF:", OUT_GIF)
